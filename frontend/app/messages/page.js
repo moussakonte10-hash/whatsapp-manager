@@ -1,5 +1,5 @@
 'use client'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import axios from 'axios'
 
 const API = process.env.NEXT_PUBLIC_API_URL
@@ -9,6 +9,8 @@ const typeConfig = {
   community: { icon: '🌐', label: 'Communauté', desc: 'Tous les groupes d\'une communauté', color: '#25D366' },
   private:   { icon: '👤', label: 'Privé',      desc: 'Un contact par numéro',          color: '#f093fb' },
 }
+
+const ACCEPTED_TYPES = 'image/*,video/*,audio/*,application/pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.zip,.rar'
 
 export default function MessagesPage() {
   const [type, setType] = useState('group')
@@ -20,6 +22,10 @@ export default function MessagesPage() {
   const [delay, setDelay] = useState(2000)
   const [sending, setSending] = useState(false)
   const [history, setHistory] = useState([])
+  const [file, setFile] = useState(null)
+  const [filePreview, setFilePreview] = useState(null)
+  const [mode, setMode] = useState('text') // 'text' | 'file'
+  const fileInputRef = useRef(null)
 
   useEffect(() => { loadData() }, [])
 
@@ -34,6 +40,25 @@ export default function MessagesPage() {
     setHistory(h.data)
   }
 
+  function handleFileChange(e) {
+    const f = e.target.files[0]
+    if (!f) return
+    setFile(f)
+    if (f.type.startsWith('image/')) {
+      setFilePreview({ kind: 'image', url: URL.createObjectURL(f) })
+    } else if (f.type.startsWith('video/')) {
+      setFilePreview({ kind: 'video', url: URL.createObjectURL(f) })
+    } else {
+      setFilePreview({ kind: 'file', name: f.name, size: (f.size / 1024).toFixed(1) + ' KB' })
+    }
+  }
+
+  function clearFile() {
+    setFile(null)
+    setFilePreview(null)
+    if (fileInputRef.current) fileInputRef.current.value = ''
+  }
+
   async function sendMessage() {
     if (!message.trim()) return alert('Écris un message')
     if (type !== 'private' && !targetId) return alert('Sélectionne une cible')
@@ -41,13 +66,38 @@ export default function MessagesPage() {
 
     setSending(true)
     try {
-      const res = await axios.post(`${API}/api/messages/send`, {
+      await axios.post(`${API}/api/messages/send`, {
         type,
         target_id: type === 'private' ? privateNumber : targetId,
         message,
         delay,
       })
       setMessage('')
+      loadData()
+    } catch (err) {
+      alert('Erreur : ' + (err.response?.data?.error || err.message))
+    } finally { setSending(false) }
+  }
+
+  async function sendFile() {
+    if (!file) return alert('Sélectionne un fichier')
+    if (type !== 'private' && !targetId) return alert('Sélectionne une cible')
+    if (type === 'private' && !privateNumber.trim()) return alert('Saisis un numéro')
+
+    setSending(true)
+    try {
+      const formData = new FormData()
+      formData.append('file', file)
+      formData.append('type', type)
+      formData.append('target_id', type === 'private' ? privateNumber : targetId)
+      if (message.trim()) formData.append('caption', message.trim())
+      if (type === 'community') formData.append('delay', String(delay))
+
+      await axios.post(`${API}/api/messages/send-file`, formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      })
+      setMessage('')
+      clearFile()
       loadData()
     } catch (err) {
       alert('Erreur : ' + (err.response?.data?.error || err.message))
@@ -63,7 +113,7 @@ export default function MessagesPage() {
       {/* Header */}
       <div>
         <h1 style={{ fontSize: 28, fontWeight: 800, color: '#e2e8f0', marginBottom: 4 }}>Messages</h1>
-        <p style={{ color: '#718096', fontSize: 14 }}>Envoie un message à un groupe, une communauté ou un contact</p>
+        <p style={{ color: '#718096', fontSize: 14 }}>Envoie un message ou un fichier à un groupe, une communauté ou un contact</p>
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 380px', gap: 24, alignItems: 'start' }}>
@@ -148,24 +198,139 @@ export default function MessagesPage() {
             )}
           </div>
 
-          {/* Zone de texte */}
+          {/* Toggle texte / fichier */}
           <div className="card" style={{ padding: 20 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-              <p style={{ fontSize: 11, fontWeight: 700, color: '#718096', textTransform: 'uppercase', letterSpacing: 1 }}>
-                Message
-              </p>
-              <span style={{ fontSize: 11, color: charCount > maxChars * 0.9 ? '#FC8181' : '#4a5568' }}>
-                {charCount}/{maxChars}
-              </span>
+            <div style={{ display: 'flex', gap: 8, marginBottom: 16 }}>
+              {['text', 'file'].map((m) => (
+                <button
+                  key={m}
+                  onClick={() => { setMode(m); if (m === 'text') clearFile() }}
+                  style={{
+                    flex: 1,
+                    padding: '10px',
+                    borderRadius: 10,
+                    border: `1px solid ${mode === m ? '#25D366' : '#2d3748'}`,
+                    background: mode === m ? 'rgba(37,211,102,0.1)' : 'transparent',
+                    cursor: 'pointer',
+                    fontSize: 13,
+                    fontWeight: 600,
+                    color: mode === m ? '#25D366' : '#718096',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 6,
+                  }}
+                >
+                  {m === 'text' ? '✏️ Texte' : '📎 Fichier'}
+                </button>
+              ))}
             </div>
-            <textarea
-              className="input-field"
-              placeholder="Écris ton message ici…"
-              value={message}
-              onChange={(e) => setMessage(e.target.value)}
-              rows={7}
-              style={{ resize: 'none', fontFamily: 'inherit' }}
-            />
+
+            {mode === 'text' ? (
+              <>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+                  <p style={{ fontSize: 11, fontWeight: 700, color: '#718096', textTransform: 'uppercase', letterSpacing: 1 }}>
+                    Message
+                  </p>
+                  <span style={{ fontSize: 11, color: charCount > maxChars * 0.9 ? '#FC8181' : '#4a5568' }}>
+                    {charCount}/{maxChars}
+                  </span>
+                </div>
+                <textarea
+                  className="input-field"
+                  placeholder="Écris ton message ici…"
+                  value={message}
+                  onChange={(e) => setMessage(e.target.value)}
+                  rows={7}
+                  style={{ resize: 'none', fontFamily: 'inherit' }}
+                />
+              </>
+            ) : (
+              <>
+                <p style={{ fontSize: 11, fontWeight: 700, color: '#718096', textTransform: 'uppercase', letterSpacing: 1, marginBottom: 12 }}>
+                  Fichier à envoyer
+                </p>
+
+                {/* Zone de dépôt / sélection */}
+                {!file ? (
+                  <div
+                    onClick={() => fileInputRef.current?.click()}
+                    style={{
+                      border: '2px dashed #2d3748',
+                      borderRadius: 12,
+                      padding: '32px 20px',
+                      textAlign: 'center',
+                      cursor: 'pointer',
+                      transition: 'border-color 0.2s',
+                    }}
+                    onMouseEnter={(e) => e.currentTarget.style.borderColor = '#25D366'}
+                    onMouseLeave={(e) => e.currentTarget.style.borderColor = '#2d3748'}
+                  >
+                    <div style={{ fontSize: 36, marginBottom: 8 }}>📂</div>
+                    <p style={{ color: '#25D366', fontWeight: 600, marginBottom: 4 }}>Clique pour choisir un fichier</p>
+                    <p style={{ color: '#4a5568', fontSize: 12 }}>Images, Vidéos, Documents, Audio (max 64 MB)</p>
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      accept={ACCEPTED_TYPES}
+                      onChange={handleFileChange}
+                      style={{ display: 'none' }}
+                    />
+                  </div>
+                ) : (
+                  <div style={{ position: 'relative' }}>
+                    {/* Prévisualisation */}
+                    {filePreview?.kind === 'image' && (
+                      <img
+                        src={filePreview.url}
+                        alt="preview"
+                        style={{ width: '100%', maxHeight: 220, objectFit: 'contain', borderRadius: 10, background: '#0f1117' }}
+                      />
+                    )}
+                    {filePreview?.kind === 'video' && (
+                      <video
+                        src={filePreview.url}
+                        controls
+                        style={{ width: '100%', maxHeight: 220, borderRadius: 10, background: '#0f1117' }}
+                      />
+                    )}
+                    {filePreview?.kind === 'file' && (
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 12, background: '#1a1d27', borderRadius: 10, padding: '14px 16px' }}>
+                        <span style={{ fontSize: 32 }}>📄</span>
+                        <div>
+                          <p style={{ color: '#e2e8f0', fontWeight: 600, fontSize: 14 }}>{filePreview.name}</p>
+                          <p style={{ color: '#4a5568', fontSize: 12 }}>{filePreview.size}</p>
+                        </div>
+                      </div>
+                    )}
+                    {/* Bouton supprimer */}
+                    <button
+                      onClick={clearFile}
+                      style={{
+                        position: 'absolute', top: 8, right: 8,
+                        width: 28, height: 28, borderRadius: '50%',
+                        background: 'rgba(0,0,0,0.7)', border: 'none',
+                        color: '#FC8181', cursor: 'pointer', fontSize: 16,
+                        display: 'flex', alignItems: 'center', justifyContent: 'center',
+                      }}
+                    >×</button>
+                  </div>
+                )}
+
+                {/* Légende optionnelle */}
+                <div style={{ marginTop: 14 }}>
+                  <p style={{ fontSize: 11, fontWeight: 700, color: '#718096', textTransform: 'uppercase', letterSpacing: 1, marginBottom: 8 }}>
+                    Légende (optionnelle)
+                  </p>
+                  <input
+                    className="input-field"
+                    placeholder="Ajoute une légende…"
+                    value={message}
+                    onChange={(e) => setMessage(e.target.value)}
+                  />
+                </div>
+              </>
+            )}
           </div>
 
           {/* Délai (communauté uniquement) */}
@@ -192,7 +357,7 @@ export default function MessagesPage() {
           {/* Bouton envoi */}
           <button
             className="btn-primary"
-            onClick={sendMessage}
+            onClick={mode === 'file' ? sendFile : sendMessage}
             disabled={sending}
             style={{ width: '100%', padding: '16px', fontSize: 16, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10 }}
           >
@@ -203,8 +368,8 @@ export default function MessagesPage() {
               </>
             ) : (
               <>
-                <span>📤</span>
-                Envoyer le message
+                <span>{mode === 'file' ? '📤' : '📤'}</span>
+                {mode === 'file' ? 'Envoyer le fichier' : 'Envoyer le message'}
               </>
             )}
           </button>

@@ -1,12 +1,18 @@
 const express = require('express')
 const router = express.Router()
+const multer = require('multer')
 const { createClient } = require('@supabase/supabase-js')
 const {
   sendMessageToGroup,
   sendMessageToContact,
   sendMessageToCommunity,
+  sendFileToGroup,
+  sendFileToContact,
+  sendFileToCommunity,
 } = require('../services/whatsapp')
 require('dotenv').config()
+
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 64 * 1024 * 1024 } })
 
 const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_ANON_KEY)
 const DELETE_PIN = '1234'
@@ -65,6 +71,81 @@ router.post('/send', async (req, res) => {
         chat_jid: chatJid,
         chat_name: targetName,
         message: message,
+        timestamp: new Date().toISOString(),
+      })
+    } catch (e) {
+      console.error('conversations insert error:', e.message)
+    }
+
+    res.json({ success: true, results })
+  } catch (err) {
+    res.status(500).json({ error: err.message })
+  }
+})
+
+// Envoyer un fichier
+router.post('/send-file', upload.single('file'), async (req, res) => {
+  try {
+    const { type, target_id, caption, delay } = req.body
+    if (!req.file) return res.status(400).json({ error: 'Fichier requis' })
+    if (!type || !target_id) return res.status(400).json({ error: 'type et target_id sont requis' })
+
+    const buffer = req.file.buffer
+    const mimetype = req.file.mimetype
+    const filename = req.file.originalname
+
+    let results = []
+    let targetName = target_id
+    let chatJid = target_id
+
+    if (type === 'group') {
+      const { data: group } = await supabase.from('groups').select('*').eq('id', target_id).single()
+      if (!group) return res.status(404).json({ error: 'Groupe introuvable' })
+      await sendFileToGroup(group.whatsapp_id, buffer, mimetype, filename, caption || '')
+      results = [{ group: group.name, status: 'sent' }]
+      targetName = group.name
+      chatJid = group.whatsapp_id
+    }
+
+    if (type === 'community') {
+      const { data: community } = await supabase.from('communities').select('*').eq('id', target_id).single()
+      if (!community) return res.status(404).json({ error: 'Communauté introuvable' })
+      results = await sendFileToCommunity(target_id, buffer, mimetype, filename, caption || '', delay ? Number(delay) : 2000)
+      targetName = community.name
+      chatJid = 'community:' + target_id
+    }
+
+    if (type === 'private') {
+      await sendFileToContact(target_id, buffer, mimetype, filename, caption || '')
+      results = [{ contact: target_id, status: 'sent' }]
+      targetName = target_id
+      chatJid = target_id.includes('@') ? target_id : target_id + '@s.whatsapp.net'
+    }
+
+    const fileLabel = mimetype.startsWith('image/') ? '[Image]'
+      : mimetype.startsWith('video/') ? '[Vidéo]'
+      : mimetype.startsWith('audio/') ? '[Audio]'
+      : `[Fichier: ${filename}]`
+    const messageText = caption ? `${fileLabel} ${caption}` : fileLabel
+
+    await supabase.from('message_history').insert({
+      type,
+      target_id: target_id.toString(),
+      target_name: targetName,
+      message: messageText,
+      results: JSON.stringify(results),
+      sent_at: new Date().toISOString(),
+    })
+
+    try {
+      await supabase.from('conversations').insert({
+        direction: 'sent',
+        sender_name: 'Moi',
+        sender_jid: 'me',
+        chat_jid: chatJid,
+        chat_name: targetName,
+        message: messageText,
+        message_type: mimetype.startsWith('image/') ? 'image' : mimetype.startsWith('video/') ? 'video' : mimetype.startsWith('audio/') ? 'audio' : 'document',
         timestamp: new Date().toISOString(),
       })
     } catch (e) {

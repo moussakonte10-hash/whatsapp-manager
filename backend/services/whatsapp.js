@@ -217,6 +217,52 @@ async function sendMessageToCommunity(communityId, message, delay = 2000) {
   return results
 }
 
+function buildFileMessage(buffer, mimetype, filename, caption) {
+  if (mimetype.startsWith('image/')) {
+    return { image: buffer, mimetype, caption: caption || '' }
+  }
+  if (mimetype.startsWith('video/')) {
+    return { video: buffer, mimetype, caption: caption || '' }
+  }
+  if (mimetype.startsWith('audio/')) {
+    return { audio: buffer, mimetype, ptt: false }
+  }
+  return { document: buffer, mimetype, fileName: filename || 'fichier', caption: caption || '' }
+}
+
+async function sendFileToGroup(groupId, buffer, mimetype, filename, caption) {
+  if (!sock || connectionStatus !== 'connected') throw new Error('WhatsApp non connecté')
+  await sock.sendMessage(groupId, buildFileMessage(buffer, mimetype, filename, caption))
+}
+
+async function sendFileToContact(jid, buffer, mimetype, filename, caption) {
+  if (!sock || connectionStatus !== 'connected') throw new Error('WhatsApp non connecté')
+  const formattedJid = jid.includes('@') ? jid : `${jid}@s.whatsapp.net`
+  await sock.sendMessage(formattedJid, buildFileMessage(buffer, mimetype, filename, caption))
+}
+
+async function sendFileToCommunity(communityId, buffer, mimetype, filename, caption, delay = 2000) {
+  const { data: groups } = await supabase
+    .from('community_groups')
+    .select('groups(*)')
+    .eq('community_id', communityId)
+
+  if (!groups || groups.length === 0) throw new Error('Aucun groupe dans cette communauté')
+
+  const results = []
+  for (const item of groups) {
+    const group = item.groups
+    try {
+      await sendFileToGroup(group.whatsapp_id, buffer, mimetype, filename, caption)
+      results.push({ group: group.name, status: 'sent' })
+      await new Promise((r) => setTimeout(r, delay))
+    } catch (err) {
+      results.push({ group: group.name, status: 'error', error: err.message })
+    }
+  }
+  return results
+}
+
 module.exports = {
   startWhatsApp,
   getStatus,
@@ -226,4 +272,7 @@ module.exports = {
   sendMessageToGroup,
   sendMessageToContact,
   sendMessageToCommunity,
+  sendFileToGroup,
+  sendFileToContact,
+  sendFileToCommunity,
 }

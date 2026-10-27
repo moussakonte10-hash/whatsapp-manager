@@ -8,6 +8,7 @@ const navItems = [
   { href: '/groups',      icon: '⬛', emoji: '👥', label: 'Groupes' },
   { href: '/communities', icon: '⬛', emoji: '🌐', label: 'Communautés' },
   { href: '/messages',    icon: '⬛', emoji: '✉️', label: 'Messages' },
+  { href: '/history',     icon: '⬛', emoji: '💬', label: 'Historique' },
 ]
 
 export function Sidebar() {
