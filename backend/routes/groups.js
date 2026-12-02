@@ -31,19 +31,6 @@ router.post('/sync', async (req, res) => {
   }
 })
 
-// Renommer un groupe (nom local uniquement)
-router.patch('/:id', async (req, res) => {
-  try {
-    const { name } = req.body
-    if (!name || !name.trim()) return res.status(400).json({ error: 'Nom requis' })
-    const { error } = await supabase.from('groups').update({ name: name.trim() }).eq('id', req.params.id)
-    if (error) return res.status(500).json({ error: error.message })
-    res.json({ success: true })
-  } catch (err) {
-    res.status(500).json({ error: err.message })
-  }
-})
-
 // Supprimer un groupe de la liste locale (pas du vrai WhatsApp)
 router.delete('/:id', async (req, res) => {
   try {

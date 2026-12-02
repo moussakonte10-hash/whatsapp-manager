@@ -15,31 +15,9 @@ const COLORS = [
   'linear-gradient(135deg, #fccb90, #d57eeb)',
 ]
 
-function GroupCard({ group, index, onRename }) {
-  const [editing, setEditing] = useState(false)
-  const [name, setName] = useState(group.name)
-  const [saving, setSaving] = useState(false)
-
-  const initials = name.split(' ').map((w) => w[0]).join('').toUpperCase().slice(0, 2)
+function GroupCard({ group, index }) {
+  const initials = group.name.split(' ').map((w) => w[0]).join('').toUpperCase().slice(0, 2)
   const color = COLORS[index % COLORS.length]
-
-  async function save() {
-    if (!name.trim() || name.trim() === group.name) { setEditing(false); setName(group.name); return }
-    setSaving(true)
-    try {
-      await axios.patch(`${API}/api/groups/${group.id}`, { name: name.trim() })
-      onRename(group.id, name.trim())
-      setEditing(false)
-    } catch {
-      alert('Erreur lors du renommage')
-      setName(group.name)
-    } finally { setSaving(false) }
-  }
-
-  function onKey(e) {
-    if (e.key === 'Enter') save()
-    if (e.key === 'Escape') { setEditing(false); setName(group.name) }
-  }
 
   return (
     <div className="card animate-fade-in" style={{ padding: 20, animationDelay: `${index * 40}ms` }}>
@@ -52,40 +30,9 @@ function GroupCard({ group, index, onRename }) {
           {initials}
         </div>
         <div style={{ flex: 1, minWidth: 0 }}>
-          {editing ? (
-            <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-              <input
-                autoFocus
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                onKeyDown={onKey}
-                style={{
-                  flex: 1, background: '#1a1d27', border: '1px solid #25D366',
-                  borderRadius: 8, padding: '4px 8px', color: '#e2e8f0',
-                  fontSize: 13, outline: 'none',
-                }}
-              />
-              <button onClick={save} disabled={saving}
-                style={{ background: '#25D366', border: 'none', borderRadius: 6, padding: '4px 10px', color: '#fff', cursor: 'pointer', fontSize: 12, fontWeight: 700 }}>
-                {saving ? '…' : '✓'}
-              </button>
-              <button onClick={() => { setEditing(false); setName(group.name) }}
-                style={{ background: 'transparent', border: 'none', color: '#FC8181', cursor: 'pointer', fontSize: 16 }}>×</button>
-            </div>
-          ) : (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <h3 style={{ fontWeight: 600, fontSize: 14, color: '#e2e8f0', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', flex: 1 }}>
-                {name}
-              </h3>
-              <button
-                onClick={() => setEditing(true)}
-                title="Renommer"
-                style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#4a5568', fontSize: 13, flexShrink: 0, padding: 2 }}
-                onMouseEnter={(e) => e.currentTarget.style.color = '#25D366'}
-                onMouseLeave={(e) => e.currentTarget.style.color = '#4a5568'}
-              >✏️</button>
-            </div>
-          )}
+          <h3 style={{ fontWeight: 600, fontSize: 14, color: '#e2e8f0', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+            {group.name}
+          </h3>
           {group.description && (
             <p style={{ fontSize: 11, color: '#4a5568', marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
               {group.description}
@@ -134,10 +81,6 @@ export default function GroupsPage() {
     } finally { setSyncing(false) }
   }
 
-  function handleRename(id, newName) {
-    setGroups((prev) => prev.map((g) => g.id === id ? { ...g, name: newName } : g))
-  }
-
   const filtered = groups.filter((g) => g.name.toLowerCase().includes(search.toLowerCase()))
 
   return (
@@ -174,7 +117,7 @@ export default function GroupsPage() {
       ) : (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: 14 }}>
           {filtered.map((group, i) => (
-            <GroupCard key={group.id} group={group} index={i} onRename={handleRename} />
+            <GroupCard key={group.id} group={group} index={i} />
           ))}
         </div>
       )}
