@@ -61,7 +61,12 @@ async function startWhatsApp() {
       connectionStatus = 'connected'
       if (io) io.emit('connection_status', { status: 'connected' })
       console.log('✅ WhatsApp connecté !')
-      await syncGroups()
+      // Délai pour laisser WhatsApp Web charger tous les groupes
+      setTimeout(async () => {
+        await syncGroups()
+        // Deuxième passage 30s plus tard pour attraper les groupes manquants
+        setTimeout(syncGroups, 30000)
+      }, 5000)
     }
 
     if (connection === 'close') {
