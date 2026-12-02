@@ -11,6 +11,8 @@ export default function CommunitiesPage() {
   const [form, setForm] = useState({ name: '', description: '' })
   const [selected, setSelected] = useState(null)
   const [loading, setLoading] = useState(true)
+  const [renaming, setRenaming] = useState(null) // { id, name }
+  const [confirmingDelete, setConfirmingDelete] = useState(null)
 
   useEffect(() => { loadData() }, [])
 
@@ -33,14 +35,21 @@ export default function CommunitiesPage() {
   }
 
   async function deleteCommunity(id) {
-    if (!confirm('Supprimer cette communauté ?')) return
     await axios.delete(`${API}/api/communities/${id}`)
+    setConfirmingDelete(null)
     setSelected(null)
     loadData()
   }
 
   async function addGroup(communityId, groupId) {
     await axios.post(`${API}/api/communities/${communityId}/groups`, { group_id: groupId })
+    loadData()
+  }
+
+  async function renameCommunity() {
+    if (!renaming || !renaming.name.trim()) return
+    await axios.put(`${API}/api/communities/${renaming.id}`, { name: renaming.name.trim() })
+    setRenaming(null)
     loadData()
   }
 
@@ -133,8 +142,32 @@ export default function CommunitiesPage() {
                     🌐
                   </div>
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <h3 style={{ fontWeight: 700, color: '#e2e8f0', fontSize: 16 }}>{community.name}</h3>
-                    {community.description && (
+                    {renaming?.id === community.id ? (
+                      <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                        <input
+                          className="input-field"
+                          style={{ flex: 1, fontSize: 14, padding: '6px 12px' }}
+                          value={renaming.name}
+                          onChange={(e) => setRenaming({ ...renaming, name: e.target.value })}
+                          onKeyDown={(e) => { if (e.key === 'Enter') renameCommunity(); if (e.key === 'Escape') setRenaming(null) }}
+                          autoFocus
+                        />
+                        <button className="btn-primary" onClick={renameCommunity} style={{ padding: '6px 14px', fontSize: 12 }}>✓</button>
+                        <button className="btn-secondary" onClick={() => setRenaming(null)} style={{ padding: '6px 14px', fontSize: 12 }}>✕</button>
+                      </div>
+                    ) : (
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <h3 style={{ fontWeight: 700, color: '#e2e8f0', fontSize: 16 }}>{community.name}</h3>
+                        <button
+                          onClick={() => setRenaming({ id: community.id, name: community.name })}
+                          title="Renommer"
+                          style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#4a5568', fontSize: 14, padding: '2px 4px', lineHeight: 1 }}
+                          onMouseEnter={(e) => e.currentTarget.style.color = '#a0aec0'}
+                          onMouseLeave={(e) => e.currentTarget.style.color = '#4a5568'}
+                        >✏️</button>
+                      </div>
+                    )}
+                    {community.description && renaming?.id !== community.id && (
                       <p style={{ fontSize: 12, color: '#718096', marginTop: 2 }}>{community.description}</p>
                     )}
                     <div style={{ display: 'flex', gap: 8, marginTop: 6 }}>
@@ -151,16 +184,39 @@ export default function CommunitiesPage() {
                     >
                       {isOpen ? 'Fermer' : 'Gérer'}
                     </button>
-                    <button
-                      onClick={() => deleteCommunity(community.id)}
-                      style={{
-                        padding: '8px 16px', fontSize: 13, borderRadius: 10, cursor: 'pointer',
-                        background: 'rgba(252,129,129,0.1)', color: '#FC8181',
-                        border: '1px solid rgba(252,129,129,0.2)', fontWeight: 500, transition: 'all 0.2s',
-                      }}
-                    >
-                      Supprimer
-                    </button>
+                    {confirmingDelete === community.id ? (
+                      <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                        <span style={{ fontSize: 12, color: '#FC8181', fontWeight: 600 }}>Confirmer ?</span>
+                        <button
+                          onClick={() => deleteCommunity(community.id)}
+                          style={{
+                            padding: '6px 12px', fontSize: 12, borderRadius: 8, cursor: 'pointer',
+                            background: '#FC8181', color: '#1a1b2e',
+                            border: 'none', fontWeight: 700,
+                          }}
+                        >
+                          Oui, supprimer
+                        </button>
+                        <button
+                          onClick={() => setConfirmingDelete(null)}
+                          className="btn-secondary"
+                          style={{ padding: '6px 12px', fontSize: 12 }}
+                        >
+                          Annuler
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        onClick={() => setConfirmingDelete(community.id)}
+                        style={{
+                          padding: '8px 16px', fontSize: 13, borderRadius: 10, cursor: 'pointer',
+                          background: 'rgba(252,129,129,0.1)', color: '#FC8181',
+                          border: '1px solid rgba(252,129,129,0.2)', fontWeight: 500, transition: 'all 0.2s',
+                        }}
+                      >
+                        Supprimer
+                      </button>
+                    )}
                   </div>
                 </div>
 
