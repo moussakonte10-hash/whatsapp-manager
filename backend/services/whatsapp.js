@@ -5,6 +5,7 @@ const {
   fetchLatestBaileysVersion,
   makeCacheableSignalKeyStore,
 } = require('@whiskeysockets/baileys')
+const fs = require('fs')
 const pino = require('pino')
 const { createClient } = require('@supabase/supabase-js')
 require('dotenv').config()
@@ -30,7 +31,40 @@ function getSock() {
   return sock
 }
 
+let starting = false
+let reconnectTimer = null
+
+function clearAuth() {
+  fs.rmSync('./auth_info', { recursive: true, force: true })
+}
+
+async function resetSession() {
+  if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null }
+  const old = sock
+  sock = null
+  qrCode = null
+  connectionStatus = 'disconnected'
+  if (old) {
+    old.ev.removeAllListeners('connection.update')
+    try { await old.logout() } catch (_) {}
+    try { old.end(undefined) } catch (_) {}
+  }
+  clearAuth()
+  if (io) io.emit('connection_status', { status: 'disconnected' })
+  await startWhatsApp()
+}
+
 async function startWhatsApp() {
+  if (starting) return
+  starting = true
+  try {
+    await connectWhatsApp()
+  } finally {
+    starting = false
+  }
+}
+
+async function connectWhatsApp() {
   const { state, saveCreds } = await useMultiFileAuthState('./auth_info')
   const { version } = await fetchLatestBaileysVersion()
 
@@ -77,9 +111,11 @@ async function startWhatsApp() {
 
       if (shouldReconnect) {
         console.log('Reconnexion en cours...')
-        setTimeout(startWhatsApp, 3000)
+        reconnectTimer = setTimeout(startWhatsApp, 3000)
       } else {
-        console.log('Déconnecté — re-scan requis')
+        console.log('Déconnecté — nouveau QR en cours de génération')
+        clearAuth()
+        reconnectTimer = setTimeout(startWhatsApp, 1000)
       }
     }
   })
@@ -270,6 +306,7 @@ async function sendFileToCommunity(communityId, buffer, mimetype, filename, capt
 
 module.exports = {
   startWhatsApp,
+  resetSession,
   getStatus,
   getSock,
   setSocketIO,

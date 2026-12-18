@@ -9,7 +9,10 @@ export function ConnectionStatus() {
 
   useEffect(() => {
     const socket = io(process.env.NEXT_PUBLIC_API_URL)
-    socket.on('connection_status', ({ status }) => setStatus(status))
+    socket.on('connection_status', ({ status }) => {
+      setStatus(status)
+      if (status === 'connected') { setQr(null); setShowQR(false) }
+    })
     socket.on('qr', (qrData) => {
       setQr(qrData)
       setStatus('qr')
@@ -26,6 +29,33 @@ export function ConnectionStatus() {
 
     return () => socket.disconnect()
   }, [])
+
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState('')
+
+  async function showQrCode() {
+    setMsg('')
+    if (qr) { setShowQR(true); return }
+    setBusy(true)
+    try {
+      const API = process.env.NEXT_PUBLIC_API_URL
+      let data = await fetch(`${API}/api/status`).then((r) => r.json())
+      if (!data.qr) {
+        await fetch(`${API}/api/qr/reset`, { method: 'POST' })
+        for (let i = 0; i < 20 && !data.qr; i++) {
+          await new Promise((r) => setTimeout(r, 1500))
+          data = await fetch(`${API}/api/status`).then((r) => r.json())
+        }
+      }
+      setStatus(data.status)
+      if (data.qr) { setQr(data.qr); setShowQR(true) }
+      else setMsg('QR indisponible, réessaie dans quelques secondes')
+    } catch {
+      setStatus('error')
+      setMsg('Backend injoignable')
+    }
+    setBusy(false)
+  }
 
   const cfg = {
     connected:    { color: '#25D366', label: 'Connecté',      dot: true },
@@ -72,6 +102,20 @@ export function ConnectionStatus() {
           <span style={{ fontSize: 10, color: '#25D366', fontWeight: 600 }}>SCAN →</span>
         )}
       </button>
+
+      {status !== 'connected' && status !== 'loading' && (
+        <>
+          <button
+            className="btn-primary"
+            onClick={showQrCode}
+            disabled={busy}
+            style={{ width: '100%', marginTop: 8, fontSize: 12, padding: '10px 12px' }}
+          >
+            {busy ? 'Génération du QR…' : '📱 Afficher le QR code'}
+          </button>
+          {msg && <p style={{ fontSize: 11, color: '#FC8181', marginTop: 6 }}>{msg}</p>}
+        </>
+      )}
 
       {showQR && qr && (
         <div

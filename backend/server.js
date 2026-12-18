@@ -4,7 +4,10 @@ const cors = require('cors')
 const http = require('http')
 const { Server } = require('socket.io')
 
-const { startWhatsApp, getStatus, setSocketIO } = require('./services/whatsapp')
+const { startWhatsApp, resetSession, getStatus, setSocketIO } = require('./services/whatsapp')
+
+process.on('uncaughtException', (err) => console.error('uncaughtException:', err))
+process.on('unhandledRejection', (err) => console.error('unhandledRejection:', err))
 const groupsRouter = require('./routes/groups')
 const communitiesRouter = require('./routes/communities')
 const messagesRouter = require('./routes/messages')
@@ -36,6 +39,16 @@ app.use('/api/messages', messagesRouter)
 // Statut WhatsApp
 app.get('/api/status', (req, res) => {
   res.json(getStatus())
+})
+
+// Réinitialiser la session et générer un nouveau QR
+app.post('/api/qr/reset', async (req, res) => {
+  try {
+    await resetSession()
+    res.json({ message: 'Session réinitialisée' })
+  } catch (err) {
+    res.status(500).json({ error: err.message })
+  }
 })
 
 // Page QR directe — ouvre cette URL pour scanner
